@@ -1,0 +1,2 @@
+# livinggo-duyuru
+LivingGo duyuruları
