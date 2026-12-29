@@ -1,0 +1,24 @@
+name: Olcum
+on: { push: { branches: [olcum] } }
+permissions: { contents: write }
+jobs:
+  olcum:
+    if: ${{ !contains(github.event.head_commit.message, '[sayi]') }}
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with: { ref: olcum }
+      - run: |
+          B=olcum; R=https://raw.githubusercontent.com/$GITHUB_REPOSITORY/$B/olcum.json; A="https://api.github.com/repos/$GITHUB_REPOSITORY/contents/olcum.json?ref=$B"; C=https://cdn.jsdelivr.net/gh/$GITHUB_REPOSITORY@$B/olcum.json
+          g() { curl -s -m 10 "$@" | tr -d ' \n' | grep -oE '"n":[0-9]+' | cut -d: -f2; }
+          curl -sI "$R" | grep -iE "cache-control|x-cache|^age" ; curl -sI "$A" | grep -iE "cache-control|x-ratelimit"
+          git config user.name olcum; git config user.email olcum@local
+          for i in 1 2 3; do
+            g "$R" >/dev/null; g "$R?t=eski" >/dev/null; g "$C" >/dev/null; g -H "Accept: application/vnd.github.raw" "$A" >/dev/null; sleep 5
+            echo "{\"n\":$i}" > olcum.json; git commit -qam "[sayi] $i"; git push -q origin $B; curl -s "https://purge.jsdelivr.net/gh/$GITHUB_REPOSITORY@$B/olcum.json" >/dev/null; S=$(date +%s); a=; b=; c=; d=
+            for k in $(seq 1 70); do n=$(( $(date +%s) - S ))
+              [ -z "$a" ] && [ "$(g "$R")" = $i ] && a=$n; [ -z "$b" ] && [ "$(g "$R?t=$(date +%s%N)")" = $i ] && b=$n; [ -z "$c" ] && [ "$(g "$C?t=$n")" = $i ] && c=$n
+              [ -z "$d" ] && [ $((k % 3)) = 1 ] && [ "$(g -H "Accept: application/vnd.github.raw" "$A")" = $i ] && d=$n
+              [ -n "$a" ] && [ -n "$b" ] && [ -n "$c" ] && [ -n "$d" ] && break; sleep 5; done
+            echo "SONUC $i: raw=${a:-yok}s raw+t=${b:-yok}s cdn(temizlikle)=${c:-yok}s api=${d:-yok}s"
+          done
