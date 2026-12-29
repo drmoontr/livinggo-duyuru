@@ -5,20 +5,22 @@ jobs:
   olcum:
     if: ${{ !contains(github.event.head_commit.message, '[sayi]') }}
     runs-on: ubuntu-latest
+    env: { GH_TOKEN: "${{ github.token }}" }
     steps:
       - uses: actions/checkout@v4
         with: { ref: olcum }
       - run: |
-          B=olcum; R=https://raw.githubusercontent.com/$GITHUB_REPOSITORY/$B/olcum.json; A="https://api.github.com/repos/$GITHUB_REPOSITORY/contents/olcum.json?ref=$B"; C=https://cdn.jsdelivr.net/gh/$GITHUB_REPOSITORY@$B/olcum.json
-          g() { curl -s -m 10 "$@" | tr -d ' \n' | grep -oE '"n":[0-9]+' | cut -d: -f2; }
-          curl -sI "$R" | grep -iE "cache-control|x-cache|^age" ; curl -sI "$A" | grep -iE "cache-control|x-ratelimit"
+          B=olcum; G=https://github.com/$GITHUB_REPOSITORY; A=$G/releases/download/olcum/olcum.json
+          g() { curl -sL -m 10 "$@" | tr -d ' \n' | grep -oE '"n":[0-9]+' | cut -d: -f2; }
           git config user.name olcum; git config user.email olcum@local
-          for i in 1 2 3; do
-            g "$R" >/dev/null; g "$R?t=eski" >/dev/null; g "$C" >/dev/null; g -H "Accept: application/vnd.github.raw" "$A" >/dev/null; sleep 5
-            echo "{\"n\":$i}" > olcum.json; git commit -qam "[sayi] $i"; git push -q origin $B; curl -s "https://purge.jsdelivr.net/gh/$GITHUB_REPOSITORY@$B/olcum.json" >/dev/null; S=$(date +%s); a=; b=; c=; d=
-            for k in $(seq 1 70); do n=$(( $(date +%s) - S ))
-              [ -z "$a" ] && [ "$(g "$R")" = $i ] && a=$n; [ -z "$b" ] && [ "$(g "$R?t=$(date +%s%N)")" = $i ] && b=$n; [ -z "$c" ] && [ "$(g "$C?t=$n")" = $i ] && c=$n
-              [ -z "$d" ] && [ $((k % 3)) = 1 ] && [ "$(g -H "Accept: application/vnd.github.raw" "$A")" = $i ] && d=$n
-              [ -n "$a" ] && [ -n "$b" ] && [ -n "$c" ] && [ -n "$d" ] && break; sleep 5; done
-            echo "SONUC $i: raw=${a:-yok}s raw+t=${b:-yok}s cdn(temizlikle)=${c:-yok}s api=${d:-yok}s"
+          echo '{"n":0}' > olcum.json; gh release create olcum olcum.json --title olcum --notes olcum --prerelease --target $B
+          for i in 1 2 3 4; do
+            g "$A" >/dev/null; sleep 5; echo "{\"n\":$i}" > olcum.json; git commit -qam "[sayi] $i"; S=$(date +%s%N); git push -q origin $B; gh release upload olcum olcum.json --clobber; echo "yazma: $(( ($(date +%s%N)-S)/1000000 )) ms"; a=; b=
+            for k in $(seq 1 80); do n=$(( ($(date +%s%N)-S)/1000000000 ))
+              [ -z "$a" ] && [ "$(g "$A")" = $i ] && a=$n
+              if [ -z "$b" ]; then H=$(curl -s -m 10 "$G.git/info/refs?service=git-upload-pack" | tr -d '\0' | grep -aoE '[0-9a-f]{40} refs/heads/olcum' | cut -d' ' -f1); [ "$(g "https://raw.githubusercontent.com/$GITHUB_REPOSITORY/$H/olcum.json")" = $i ] && b=$n; fi
+              [ -n "$a" ] && [ -n "$b" ] && break; sleep 2; done
+            echo "SONUC $i: surum-dosyasi=${a:-yok}s refs+raw=${b:-yok}s"; sleep 20
           done
+          curl -sIL "$A" | grep -iE "^HTTP|cache-control|^age|ratelimit" ; curl -sI "$G.git/info/refs?service=git-upload-pack" | grep -iE "^HTTP|cache-control|ratelimit"; curl -s "$G.git/info/refs?service=git-upload-pack" | wc -c
+          for k in $(seq 1 60); do curl -sL -o /dev/null -w "%{http_code} " "$A"; done; echo; gh release delete olcum --yes --cleanup-tag
