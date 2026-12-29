@@ -1,0 +1,56 @@
+name: Duyuru gönder
+run-name: "${{ inputs.secim }} (${{ github.actor }})"
+on:
+  workflow_dispatch:
+    inputs:
+      secim:
+        description: Hangi mesaj?
+        type: choice
+        required: true
+        default: Sistemde sorun var
+        options:
+          - Sistemde sorun var
+          - Bakım çalışması
+          - Sorun giderildi
+          - Kendi mesajımı yazacağım
+          - DUYURUYU KALDIR
+      mesaj:
+        description: Kendi mesajınız (en çok 600 harf; hazır mesaj seçtiyseniz boş bırakın)
+        type: string
+        required: false
+      baslik:
+        description: Başlık (boş bırakılabilir)
+        type: string
+        required: false
+      sure:
+        description: Kaç saat görünsün?
+        type: choice
+        required: true
+        default: 3 saat
+        options: [1 saat, 3 saat, 6 saat, 12 saat, 24 saat]
+permissions:
+  contents: write
+concurrency:
+  group: duyuru
+jobs:
+  gonder:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+        with: { ref: main }
+      - name: Mesajı yaz ve gönder
+        env:
+          SECIM: ${{ inputs.secim }}
+          MESAJ: ${{ inputs.mesaj }}
+          BASLIK: ${{ inputs.baslik }}
+          SURE: ${{ inputs.sure }}
+          KIM: ${{ github.actor }}
+        run: |
+          python3 yaz.py
+          git config user.name "$KIM"
+          git config user.email "$KIM@users.noreply.github.com"
+          git add duyuru.json
+          git diff --cached --quiet && { echo "Değişen bir şey yok."; exit 0; }
+          git commit -qm "Duyuru: $KIM"
+          git push -q origin main || { git pull -q --rebase -X theirs origin main && git push -q origin main; }
